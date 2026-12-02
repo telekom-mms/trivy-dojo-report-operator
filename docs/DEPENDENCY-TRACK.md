@@ -95,13 +95,11 @@ dependencyTrack:
 Evaluated in this order; the first failing check skips the report and logs the reason.
 
 1. The `LABEL`/`LABEL_VALUE` filter applies as for the other reports (Kopf never calls the handler otherwise).
+   Reports that Trivy Operator marked as historical (annotation
+   `trivy-operator.aquasecurity.github.io/report-ttl: 0s`, set on inactive revisions) are filtered out the same way, so Kopf writes nothing to them: Trivy rewrites such a report on every change and drops its status, and a Kopf `status.diff-base` write would start an endless rewrite loop between the two operators.
 2. The values are resolved; an empty required result or an eval error skips the report.
 3. A report owned by a ReplicaSet is ignored when the ReplicaSet no longer exists or has
-   `spec.replicas` 0 (an old rollout must not overwrite the current SBOM). Reports that
-   Trivy Operator marked as historical (annotation
-   `trivy-operator.aquasecurity.github.io/report-ttl: 0s`, set on inactive revisions) are
-   ignored too: Trivy rewrites all their annotations on every change, so the state would
-   never stick.
+   `spec.replicas` 0 (an old rollout must not overwrite the current SBOM).
 
 ## What is sent
 

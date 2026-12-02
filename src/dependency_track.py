@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 
 RESOURCE = "sbomreports.aquasecurity.github.io"
 STATE_ANNOTATION = settings.DEPENDENCY_TRACK_STATE_ANNOTATION
+TTL_ANNOTATION = "trivy-operator.aquasecurity.github.io/report-ttl"
 TIMEOUT = (10, 120)  # connect, read
 RETRIES = 10
 RETRY_DELAY = 60
@@ -513,14 +514,13 @@ def replicaset_replicas(namespace: str, name: str) -> int | None:
     return 1 if rs.spec.replicas is None else rs.spec.replicas
 
 
+def is_current(annotations, **_) -> bool:
+    """Kopf filter: False for reports Trivy marked as historical (inactive revisions)."""
+    return annotations.get(TTL_ANNOTATION) != "0s"
+
+
 def is_obsolete(body, logger) -> bool:
     """An old ReplicaSet scaled to zero is a past rollout: its SBOM must not overwrite the current one."""
-    annotations = body["metadata"].get("annotations") or {}
-    # Trivy marks reports of inactive revisions this way and rewrites all their annotations
-    # whenever the report changes, so uploading them would loop.
-    if annotations.get("trivy-operator.aquasecurity.github.io/report-ttl") == "0s":
-        logger.info("Trivy marked the report as historical, skipping")
-        return True
     labels = body["metadata"].get("labels") or {}
     if labels.get("trivy-operator.resource.kind") != "ReplicaSet":
         return False
@@ -605,5 +605,8 @@ def sbom_to_dependency_track(body, patch, logger, **_):
 
 def register(labels: dict) -> None:
     """Register the handler for create, update and resume; Kopf runs it once per cause."""
+    # Historical reports are filtered here, not skipped in the handler: Kopf stores no diff-base for objects no handler matches, while a handled one gets status.diff-base written, Trivy rewrites the report without it and Kopf sees a new creation (loop).
     for decorator in (kopf.on.create, kopf.on.update, kopf.on.resume):
-        decorator(RESOURCE, labels=labels, retries=RETRIES)(sbom_to_dependency_track)
+        decorator(RESOURCE, labels=labels, when=is_current, retries=RETRIES)(
+            sbom_to_dependency_track
+        )
