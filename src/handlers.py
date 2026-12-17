@@ -262,8 +262,10 @@ for report in settings.REPORTS:
     # check if reports are allowed
     check_allowed_reports(report)
 
-    @REQUEST_TIME.time()
+    # kopf registers the function it decorates, so the timer has to be applied
+    # first (closest to the function); otherwise kopf calls the untimed function
     @kopf.on.create(report.lower() + ".aquasecurity.github.io", labels=labels)
+    @REQUEST_TIME.time()
     def send_to_dojo(body, meta, logger, **_):
         """
         The main function that creates a report-file from the trivy-operator vulnerabilityreport
