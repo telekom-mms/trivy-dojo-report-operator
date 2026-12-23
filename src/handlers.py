@@ -254,8 +254,9 @@ def configure(settings: kopf.OperatorSettings, **_):
 labels: dict = {}
 if settings.LABEL and settings.LABEL_VALUE:
     labels = {settings.LABEL: settings.LABEL_VALUE}
-else:
-    labels = {}
+elif settings.LABEL:
+    # only the label key is configured: watch every report that has this label
+    labels = {settings.LABEL: kopf.PRESENT}
 
 for report in settings.REPORTS:
     # check if reports are allowed
